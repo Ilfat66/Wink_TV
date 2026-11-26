@@ -1,6 +1,6 @@
 (() => {
-  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===4)return;
-  window.__winkArchiveBuffer=4;
+  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===6)return;
+  window.__winkArchiveBuffer=6;
   const emit=(event,data={})=>{const item={at:new Date().toISOString(),event,...data};(window.__winkStreamEvents||(window.__winkStreamEvents=[])).push(item);try{window.__winkReportPlayback?.(item)?.catch(()=>{})}catch{}};
   window.__winkArchiveTimeline=()=>{
     const a=window.__winkActiveArchive;if(!a?.epoch||!a.player)return null;
@@ -8,12 +8,24 @@
     return {lo:a.epoch,hi:a.epoch+v.duration,now:a.epoch+v.currentTime,video:v};
   };
   function wrap(proto){
-    if(!proto||proto.load?.__winkArchiveLoadV3||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV3'))return;
-    proto.__winkArchiveWrappedV3=true;const original=proto.load;
+    if(!proto||proto.load?.__winkArchiveLoadV5||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV5'))return;
+    proto.__winkArchiveWrappedV5=true;const original=proto.load;
     proto.load=function(uri,startTime,...rest){
       let changed=false;
+      emit('archive-load-request',{paused:this.getMediaElement()?.paused,stack:new Error().stack?.slice(0,2200)});
       try{
         const u=new URL(uri),requested=Number(u.searchParams.get('livestart'));
+        const previous=window.__winkActiveArchive,video=this.getMediaElement(),intent=window.__winkArchiveIntent;
+        const sourceKey=u.origin+u.pathname;
+        const priorKey=previous?.sourceKey||(()=>{try{const a=new URL(previous?.player?.getAssetUri());return a.origin+a.pathname}catch{return null}})();
+        if(previous?.player===this&&video?.readyState>=2&&!video.ended&&sourceKey===priorKey&&requested>1000000000&&Math.abs(requested-(previous.epoch+video.currentTime))<=8){
+          emit('archive-reload-reused',{position:requested,time:video.currentTime,paused:video.paused});
+          // Reuse already buffered media for a reload of the current archive position.
+          // Explicit user pause remains authoritative.
+          if(intent?.player===this&&intent.playing){video.__winkResumeUntil=performance.now()+2000;return video.play()}
+          return Promise.resolve();
+        }
+
         if(u.pathname.endsWith('.m3u8')&&requested>1000000000&&requested<Date.now()/1000-480){
           const slider=[...document.querySelectorAll('[data-test="player"] [role="slider"]')].find(s=>+s.getAttribute('aria-valuemax')>1000000000);
           const min=Number(slider?.getAttribute('aria-valuemin'));
@@ -22,7 +34,7 @@
           if(end-requested>420){
             u.searchParams.delete('livestart');u.searchParams.delete('offset');u.searchParams.set('utcstart',start);u.searchParams.set('utcend',end);
             uri=u.href;startTime=requested-start;changed=true;
-            const state={player:this,requested,start,end,epoch:start};this.__winkArchiveStateV2=state;window.__winkActiveArchive=state;window.__winkGuardArchiveVideo?.(this.getMediaElement());
+            const state={player:this,requested,start,end,epoch:start,sourceKey};this.__winkArchiveStateV2=state;window.__winkActiveArchive=state;window.__winkGuardArchiveVideo?.(this.getMediaElement());
             if(!this.__winkArchiveFilterV2){
               this.__winkArchiveFilterV2=true;
               this.getNetworkingEngine().registerResponseFilter((type,response)=>{
@@ -45,7 +57,7 @@
         if(a&&v){window.__winkActiveArchive=a;window.__winkGuardArchiveVideo?.(v);v.__winkResumeUntil=performance.now()+2000;v.currentTime=Math.max(0,a.requested-a.epoch);emit('archive-vod-ready',{position:a.requested,duration:v.duration})}
       });
     };
-    proto.load.__winkArchiveLoadV3=true;
+    proto.load.__winkArchiveLoadV5=true;
   }
   const keys=new AbortController();window.__winkArchiveKeysDispose?.();window.__winkArchiveKeysDispose=()=>keys.abort();
   document.addEventListener('keydown',e=>{
@@ -77,8 +89,8 @@
 
 // Native Wink resume reloads the time-shift URL. VOD resumes in place instead.
 (() => {
-  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveTransport===3)return;
-  window.__winkArchiveTransport=3;
+  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveTransport===4)return;
+  window.__winkArchiveTransport=4;
   window.__winkArchiveTransportDispose?.();
   const abort=new AbortController();window.__winkArchiveTransportDispose=()=>abort.abort();
   const descriptor=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
@@ -101,6 +113,7 @@
   async function toggle(){
     const a=window.__winkArchiveTimeline?.();if(!a||pending)return;
     pending=true;
+    window.__winkArchiveIntent={player:window.__winkActiveArchive.player,playing:a.video.paused};
     try{
       if(a.video.paused){guard(a.video);a.video.__winkResumeUntil=performance.now()+2000;a.video.defaultPlaybackRate=1;a.video.playbackRate=1;await a.video.play()}
       else a.video.pause();
