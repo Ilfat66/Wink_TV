@@ -1,6 +1,6 @@
 (() => {
-  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===3)return;
-  window.__winkArchiveBuffer=3;
+  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===4)return;
+  window.__winkArchiveBuffer=4;
   const emit=(event,data={})=>{const item={at:new Date().toISOString(),event,...data};(window.__winkStreamEvents||(window.__winkStreamEvents=[])).push(item);try{window.__winkReportPlayback?.(item)?.catch(()=>{})}catch{}};
   window.__winkArchiveTimeline=()=>{
     const a=window.__winkActiveArchive;if(!a?.epoch||!a.player)return null;
@@ -8,8 +8,8 @@
     return {lo:a.epoch,hi:a.epoch+v.duration,now:a.epoch+v.currentTime,video:v};
   };
   function wrap(proto){
-    if(!proto||proto.load?.__winkArchiveLoadV2||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV2'))return;
-    proto.__winkArchiveWrappedV2=true;const original=proto.load;
+    if(!proto||proto.load?.__winkArchiveLoadV3||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV3'))return;
+    proto.__winkArchiveWrappedV3=true;const original=proto.load;
     proto.load=function(uri,startTime,...rest){
       let changed=false;
       try{
@@ -22,7 +22,7 @@
           if(end-requested>420){
             u.searchParams.delete('livestart');u.searchParams.delete('offset');u.searchParams.set('utcstart',start);u.searchParams.set('utcend',end);
             uri=u.href;startTime=requested-start;changed=true;
-            const state={player:this,requested,start,end,epoch:start};this.__winkArchiveStateV2=state;window.__winkActiveArchive=state;
+            const state={player:this,requested,start,end,epoch:start};this.__winkArchiveStateV2=state;window.__winkActiveArchive=state;window.__winkGuardArchiveVideo?.(this.getMediaElement());
             if(!this.__winkArchiveFilterV2){
               this.__winkArchiveFilterV2=true;
               this.getNetworkingEngine().registerResponseFilter((type,response)=>{
@@ -30,7 +30,7 @@
                 const text=new TextDecoder().decode(response.data);
                 if(!text.includes('#EXT-X-PLAYLIST-TYPE:VOD'))return;
                 const match=text.match(/#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/);
-                if(match){const epoch=Date.parse(match[1])/1000;if(Number.isFinite(epoch)){this.__winkArchiveStateV2.epoch=epoch;emit('archive-manifest',{start:epoch,segments:(text.match(/#EXTINF:/g)||[]).length})}}
+                if(match){const epoch=Date.parse(match[1])/1000;if(Number.isFinite(epoch)){this.__winkArchiveStateV2.epoch=epoch;window.__winkActiveArchive=this.__winkArchiveStateV2;window.__winkGuardArchiveVideo?.(this.getMediaElement());emit('archive-manifest',{start:epoch,segments:(text.match(/#EXTINF:/g)||[]).length})}}
               });
             }
             emit('archive-vod-load',{start,end,position:requested});
@@ -42,10 +42,10 @@
       if(!changed)return result;
       return result.then(()=>{
         const a=this.__winkArchiveStateV2,v=this.getMediaElement();
-        if(a&&v){window.__winkActiveArchive=a;v.currentTime=Math.max(0,a.requested-a.epoch);emit('archive-vod-ready',{position:a.requested,duration:v.duration})}
+        if(a&&v){window.__winkActiveArchive=a;window.__winkGuardArchiveVideo?.(v);v.__winkResumeUntil=performance.now()+2000;v.currentTime=Math.max(0,a.requested-a.epoch);emit('archive-vod-ready',{position:a.requested,duration:v.duration})}
       });
     };
-    proto.load.__winkArchiveLoadV2=true;
+    proto.load.__winkArchiveLoadV3=true;
   }
   const keys=new AbortController();window.__winkArchiveKeysDispose?.();window.__winkArchiveKeysDispose=()=>keys.abort();
   document.addEventListener('keydown',e=>{
@@ -77,25 +77,26 @@
 
 // Native Wink resume reloads the time-shift URL. VOD resumes in place instead.
 (() => {
-  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveTransport===2)return;
-  window.__winkArchiveTransport=2;
+  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveTransport===3)return;
+  window.__winkArchiveTransport=3;
   window.__winkArchiveTransportDispose?.();
   const abort=new AbortController();window.__winkArchiveTransportDispose=()=>abort.abort();
   const descriptor=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
   function guard(v){
-    if(!v||v.__winkEpochGuard)return;v.__winkEpochGuard=true;
+    if(!v||v.__winkEpochGuard===2)return;v.__winkEpochGuard=2;
     Object.defineProperty(v,'currentTime',{configurable:true,get(){return descriptor.get.call(this)},set(value){
-      const a=window.__winkArchiveTimeline?.();
-      if(a?.video===this&&Number(value)>1000000000){
+      const a=window.__winkActiveArchive;
+      if(a?.player?.getMediaElement()===this&&Number.isFinite(a.epoch)&&Number(value)>1000000000){
         if(performance.now()<(this.__winkResumeUntil||0))return;
-        value=Math.max(0,Math.min(this.duration-.05,Number(value)-a.lo));
+        value=Math.max(0,Number(value)-a.epoch);
+        if(Number.isFinite(this.duration)&&this.duration>0)value=Math.min(this.duration-.05,value);
       }
       descriptor.set.call(this,value);
     }});
   }
   window.__winkGuardArchiveVideo=guard;
   guard(window.__winkArchiveTimeline?.()?.video);
-  const timer=setInterval(()=>guard(window.__winkArchiveTimeline?.()?.video),500);abort.signal.addEventListener('abort',()=>clearInterval(timer));
+  const timer=setInterval(()=>guard(window.__winkActiveArchive?.player?.getMediaElement()),500);abort.signal.addEventListener('abort',()=>clearInterval(timer));
   let pending=false,lastToggle=0;
   async function toggle(){
     const a=window.__winkArchiveTimeline?.();if(!a||pending)return;
