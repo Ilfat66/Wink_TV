@@ -1,0 +1,17 @@
+/build/
+/dist/
+/__pycache__/
+*.pyc
+*.zip
+*.lnk
+*.log
+*.ts
+/Profile/
+/archive-analysis/
+/*-observation.json
+/*-interval.json
+/self-test.json
+/WinkTVBrowser.exe
+/Launcher.cs
+/verify.js
+/*.png

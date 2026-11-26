@@ -1,0 +1,24 @@
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    python -m PyInstaller --noconfirm 'Wink TV.spec'
+    if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
+    $winkDist = Join-Path $PSScriptRoot 'dist\Wink TV'
+    $winkCheck = Start-Process -FilePath (Join-Path $winkDist 'Wink TV.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+    if ($winkCheck.ExitCode -ne 0) { throw 'Application self-test failed' }
+    $winkCommit = (git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot identify Git commit' }
+    $winkDirty = @(git status --porcelain).Count -gt 0
+    $winkInfo = @{
+        version = (Get-Content -LiteralPath 'VERSION' -Raw).Trim()
+        commit = $winkCommit
+        dirty = $winkDirty
+        builtUtc = [DateTime]::UtcNow.ToString('o')
+    }
+    $winkInfo | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $winkDist 'build-info.json') -Encoding UTF8
+    Copy-Item -LiteralPath 'APP-README.txt' -Destination (Join-Path $winkDist 'README.txt') -Force
+    Compress-Archive -LiteralPath $winkDist -DestinationPath (Join-Path $PSScriptRoot 'Wink-TV-Windows.zip') -Force
+    Get-FileHash -LiteralPath 'Wink-TV-Windows.zip' -Algorithm SHA256
+} finally {
+    Pop-Location
+}
