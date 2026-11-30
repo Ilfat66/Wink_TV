@@ -32,8 +32,8 @@
     const url=new URL(location.href);
     if(!url.pathname.includes('/player'))return;
     const slider=[...document.querySelectorAll('[data-test="player"] [role="slider"]')].find(s=>+s.getAttribute('aria-valuemax')>2);
-    const position=Number(slider?.getAttribute('aria-valuenow'));
-    if(url.searchParams.has('program')&&Number.isFinite(position)&&position>1000000000)url.searchParams.set('start_time',String(Math.floor(position)));
+    const position=window.__winkArchiveTimeline?.()?.now||Number(slider?.getAttribute('aria-valuenow'));
+    if(url.searchParams.has('program')&&Number.isFinite(position)&&position>1000000000){const hash=new URLSearchParams(url.hash.slice(1));hash.set('wink_resume',String(Math.floor(position)));url.hash=hash.toString()}
     location.replace(url.href);
   };
   function tick(){

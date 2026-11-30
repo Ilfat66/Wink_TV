@@ -1,6 +1,6 @@
 (() => {
-  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===6)return;
-  window.__winkArchiveBuffer=6;
+  if(window.top!==window||location.hostname!=='wink.ru'||new URLSearchParams(location.search).has('wink_tv_guide')||window.__winkArchiveBuffer===8)return;
+  window.__winkArchiveBuffer=8;
   const emit=(event,data={})=>{const item={at:new Date().toISOString(),event,...data};(window.__winkStreamEvents||(window.__winkStreamEvents=[])).push(item);try{window.__winkReportPlayback?.(item)?.catch(()=>{})}catch{}};
   window.__winkArchiveTimeline=()=>{
     const a=window.__winkActiveArchive;if(!a?.epoch||!a.player)return null;
@@ -8,14 +8,42 @@
     return {lo:a.epoch,hi:a.epoch+v.duration,now:a.epoch+v.currentTime,video:v};
   };
   function wrap(proto){
-    if(!proto||proto.load?.__winkArchiveLoadV5||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV5'))return;
-    proto.__winkArchiveWrappedV5=true;const original=proto.load;
+    if(!proto||proto.load?.__winkArchiveLoadV7||Object.prototype.hasOwnProperty.call(proto,'__winkArchiveWrappedV7'))return;
+    proto.__winkArchiveWrappedV7=true;const original=proto.load;
+    if(proto.unload&&!proto.unload.__winkArchiveUnload){
+      const unload=proto.unload;
+      proto.unload=function(...args){
+        const a=window.__winkActiveArchive,v=this.getMediaElement();
+        if(this.__winkNativeLoadDepth||this.__winkDisposing||a?.player!==this||!v||v.readyState<2)return unload.apply(this,args);
+        if(this.__winkDeferredUnload)return Promise.resolve();
+        const pending={playing:!v.paused,args};this.__winkDeferredUnload=pending;
+        pending.timer=setTimeout(()=>{
+          if(this.__winkDeferredUnload!==pending)return;
+          this.__winkDeferredUnload=null;emit('archive-unload-flushed');
+          Promise.resolve(unload.apply(this,args)).catch(e=>emit('archive-unload-error',{message:String(e).slice(0,160)}));
+        },1000);
+        emit('archive-unload-deferred',{time:v.currentTime,playing:pending.playing});
+        return Promise.resolve();
+      };
+      proto.unload.__winkArchiveUnload=true;
+      for(const name of ['destroy','detach']){
+        const dispose=proto[name];if(!dispose||dispose.__winkArchiveDispose)continue;
+        proto[name]=function(...args){
+          this.__winkDisposing=true;
+          if(this.__winkDeferredUnload){clearTimeout(this.__winkDeferredUnload.timer);this.__winkDeferredUnload=null}
+          return Promise.resolve(dispose.apply(this,args)).finally(()=>{this.__winkDisposing=false});
+        };
+        proto[name].__winkArchiveDispose=true;
+      }
+    }
     proto.load=function(uri,startTime,...rest){
+      const deferred=this.__winkDeferredUnload;
+      if(deferred){clearTimeout(deferred.timer);this.__winkDeferredUnload=null}
       let changed=false;
       emit('archive-load-request',{paused:this.getMediaElement()?.paused,stack:new Error().stack?.slice(0,2200)});
       try{
         const u=new URL(uri),requested=Number(u.searchParams.get('livestart'));
-        const previous=window.__winkActiveArchive,video=this.getMediaElement(),intent=window.__winkArchiveIntent;
+        const previous=window.__winkActiveArchive,video=this.getMediaElement(),intent=window.__winkArchiveIntent?.player===this?window.__winkArchiveIntent:(deferred?{player:this,playing:deferred.playing}:null);
         const sourceKey=u.origin+u.pathname;
         const priorKey=previous?.sourceKey||(()=>{try{const a=new URL(previous?.player?.getAssetUri());return a.origin+a.pathname}catch{return null}})();
         if(previous?.player===this&&video?.readyState>=2&&!video.ended&&sourceKey===priorKey&&requested>1000000000&&Math.abs(requested-(previous.epoch+video.currentTime))<=8){
@@ -50,14 +78,21 @@
         }
         if(!changed&&!String(uri).includes('utcend=')){this.__winkArchiveStateV2=null;if(window.__winkActiveArchive?.player===this)window.__winkActiveArchive=null}
       }catch(e){emit('archive-transform-error',{message:String(e).slice(0,160)})}
-      const result=original.call(this,uri,startTime,...rest);
+      this.__winkNativeLoadDepth=(this.__winkNativeLoadDepth||0)+1;
+      let result;
+      try{result=Promise.resolve(original.call(this,uri,startTime,...rest))}
+      catch(e){this.__winkNativeLoadDepth--;throw e}
+      result=result.finally(()=>{this.__winkNativeLoadDepth--});
       if(!changed)return result;
       return result.then(()=>{
         const a=this.__winkArchiveStateV2,v=this.getMediaElement();
-        if(a&&v){window.__winkActiveArchive=a;window.__winkGuardArchiveVideo?.(v);v.__winkResumeUntil=performance.now()+2000;v.currentTime=Math.max(0,a.requested-a.epoch);emit('archive-vod-ready',{position:a.requested,duration:v.duration})}
+        if(a&&v){
+          const hash=new URLSearchParams(location.hash.slice(1)),resume=Number(hash.get('wink_resume'));
+          if(resume>=a.epoch&&resume<a.epoch+v.duration){a.requested=resume;hash.delete('wink_resume');const u=new URL(location.href);u.hash=hash.toString();history.replaceState(history.state,'',u)}
+          window.__winkActiveArchive=a;window.__winkGuardArchiveVideo?.(v);v.__winkResumeUntil=performance.now()+2000;v.currentTime=Math.max(0,a.requested-a.epoch);emit('archive-vod-ready',{position:a.requested,duration:v.duration})}
       });
     };
-    proto.load.__winkArchiveLoadV5=true;
+    proto.load.__winkArchiveLoadV7=true;
   }
   const keys=new AbortController();window.__winkArchiveKeysDispose?.();window.__winkArchiveKeysDispose=()=>keys.abort();
   document.addEventListener('keydown',e=>{
