@@ -29,7 +29,7 @@ def self_test():
     from playwright._impl._driver import compute_driver_executable
     import guide_bridge
     node, driver = compute_driver_executable()
-    resources = {name: (ROOT/name).is_file() for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'stream-control.js', 'archive-buffer.js']}
+    resources = {name: (ROOT/name).is_file() for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js']}
     node_version = subprocess.check_output([str(node), '--version'], creationflags=subprocess.CREATE_NO_WINDOW, text=True).strip()
     result = {'frozen': bool(getattr(sys, 'frozen', False)), 'resources': resources,
               'node': node_version, 'driver': Path(driver).is_file(), 'chrome': str(find_chrome()),
@@ -64,6 +64,7 @@ async def main():
                           f'--remote-debugging-port={PORT}',
                           '--remote-debugging-address=127.0.0.1',
                           '--no-first-run', '--no-default-browser-check',
+                          '--autoplay-policy=no-user-gesture-required',
                           '--window-size=1440,900'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(120):
         if endpoint():
@@ -71,7 +72,7 @@ async def main():
         await asyncio.sleep(.5)
     else:
         raise RuntimeError('Chrome did not start its local connection')
-    source = '\n'.join((ROOT / name).read_text(encoding='utf-8') for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'stream-control.js', 'archive-buffer.js'])
+    source = '\n'.join((ROOT / name).read_text(encoding='utf-8') for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js'])
     async with async_playwright() as pw:
         browser = await pw.chromium.connect_over_cdp(f'http://127.0.0.1:{PORT}')
         context = browser.contexts[0]
@@ -109,7 +110,7 @@ async def main():
             try:
                 if not page.url.startswith('https://wink.ru/') or 'wink_tv_guide' in page.url:
                     return
-                ready = await page.evaluate("!!window.shaka?.Player && !!window.__winkAdoptArchive && !window.__winkArchiveDiscoveryReady")
+                ready = await page.evaluate("!!window.shaka?.Player && !!window.__winkAdoptArchive && (!window.__winkArchiveDiscoveryReady || performance.now()-(window.__winkLastDiscovery||0)>10000)")
                 if not ready:
                     return
                 session = await context.new_cdp_session(page)
@@ -118,7 +119,7 @@ async def main():
                     objects = await session.send('Runtime.queryObjects', {'prototypeObjectId': proto['result']['objectId']})
                     await session.send('Runtime.callFunctionOn', {
                         'objectId': objects['objects']['objectId'],
-                        'functionDeclaration': "function(){const active=this.filter(p=>p.getMediaElement());active.forEach(p=>{window.__winkAttachPlayer?.(p);window.__winkAdoptArchive(p)});window.__winkArchiveDiscoveryReady=active.length>0;}",
+                        'functionDeclaration': "function(){const active=this.filter(p=>p.getMediaElement());active.forEach(p=>{window.__winkAttachPlayer?.(p);window.__winkAdoptArchive(p)});window.__winkArchiveDiscoveryReady=active.length>0;window.__winkLastDiscovery=performance.now();}",
                     })
                     await session.send('Runtime.releaseObject', {'objectId': objects['objects']['objectId']})
                     await session.send('Runtime.releaseObject', {'objectId': proto['result']['objectId']})

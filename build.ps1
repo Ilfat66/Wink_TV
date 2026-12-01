@@ -3,6 +3,8 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $winkNode = python -c "from playwright._impl._driver import compute_driver_executable; print(compute_driver_executable()[0])"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the bundled Node runtime' }
+    & $winkNode 'archive-core.test.cjs'
+    if ($LASTEXITCODE -ne 0) { throw 'Archive model checks failed' }
     & $winkNode 'archive-buffer.test.cjs'
     if ($LASTEXITCODE -ne 0) { throw 'Archive lifecycle checks failed' }
     python -m PyInstaller --noconfirm 'Wink TV.spec'

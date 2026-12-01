@@ -49,7 +49,7 @@
     if(window.__winkOpenGuide)window.__winkOpenGuide();
     else toast('Телепрограмма ещё загружается. Попробуйте снова.');
   });
-  button('⏯  Пауза / продолжить',()=>{const play=document.querySelector('[data-test="player-control-play-pause"]');if(play)play.click();else toast('Сначала откройте канал')});
+  button('⏯  Пауза / продолжить',()=>{if(window.__winkTogglePlayback){void window.__winkTogglePlayback();return}const play=document.querySelector('[data-test="player-control-play-pause"]');if(play)play.click();else toast('Сначала откройте канал')});
   button('●  Прямой эфир',()=>{if(location.pathname.includes('/player'))location.assign(location.pathname);else document.querySelector('[data-test="channel-detail-buttons-actions"]')?.click()});
   button('☰  Обычный сайт',()=>{nativeMode=!nativeMode;drawer=false;render();toast(nativeMode?'Показан исходный сайт Wink':'ТВ-вид включён')});
   button('Войти / профиль',()=>{

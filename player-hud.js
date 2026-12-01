@@ -1,10 +1,10 @@
 (function initTimeline(){
   if(window.top!==window||new URLSearchParams(location.search).has('wink_tv_guide'))return;
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initTimeline,{once:true});return}
-  if(window.__winkTimelineVersion===7)return;
+  if(window.__winkTimelineVersion===8)return;
   window.__winkTimelineDispose?.();
   document.querySelector('#wink-tv-timeline')?.remove();
-  window.__winkTimelineVersion=7;
+  window.__winkTimelineVersion=8;
   const events=new AbortController();
   const host=document.createElement('div');host.id='wink-tv-timeline';
   const root=host.attachShadow({mode:'open'});
@@ -20,7 +20,7 @@
   const track=root.querySelector('.track');
   const nativeSlider=()=>{const a=window.__winkArchiveTimeline?.();if(a)return {getAttribute:k=>({'aria-valuemin':a.lo,'aria-valuemax':a.hi,'aria-valuenow':a.now,'aria-disabled':'false'}[k])};return [...document.querySelectorAll('[data-test="player"] [role="slider"]')].find(e=>Number(e.getAttribute('aria-valuemax'))>2)};
   const clock=value=>new Date(value*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  const video=()=>[...document.querySelectorAll('[data-test="player"] video')].find(v=>v.readyState>0);
+  const video=()=>window.__winkGetVideo?.()||[...document.querySelectorAll('[data-test="player"] video')].find(v=>v.readyState>0);
   const togglePlay=()=>document.querySelector('[data-test="player-control-play-pause"]')?.click();
   function configureShuttle(){
     if(!shuttle)return;
@@ -125,7 +125,7 @@
     const player=document.querySelector('[data-test="player"]');
     if(!player){host.style.display='none';return}
     const slider=nativeSlider();
-    const time=player.querySelector('[data-test="player-time"]')?.textContent.trim();
+    const a=window.__winkArchiveTimeline?.();const time=a?clock(a.now)+' / '+clock(a.hi):player.querySelector('[data-test="player-time"]')?.textContent.trim();
     if(!slider&&!time){host.style.display='none';return}
     const rect=player.getBoundingClientRect();
     host.style.left=Math.max(0,rect.left)+'px';host.style.width=Math.min(rect.width,innerWidth-Math.max(0,rect.left))+'px';host.style.bottom='112px';host.style.display='block';
@@ -147,9 +147,9 @@
     if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
     if(e.composedPath().some(n=>n.id==='wink-tv-shell'||n.id==='wink-tv-guide'||n.tagName==='INPUT'||n.tagName==='TEXTAREA'||n.isContentEditable))return;
     window.__winkShowTimeline();
-  },true);
-  document.addEventListener('seeking',()=>window.__winkShowTimeline(),true);
-  document.addEventListener('seeked',()=>window.__winkShowTimeline(),true);
+  },{capture:true,signal:events.signal});
+  document.addEventListener('seeking',()=>window.__winkShowTimeline(),{capture:true,signal:events.signal});
+  document.addEventListener('seeked',()=>window.__winkShowTimeline(),{capture:true,signal:events.signal});
   const timer=setInterval(refresh,150);
   window.__winkTimelineDispose=()=>{events.abort();clearInterval(timer);if(video()){video().defaultPlaybackRate=1;video().playbackRate=1;}host.remove()};
 })();
