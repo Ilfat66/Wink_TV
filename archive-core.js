@@ -38,8 +38,18 @@
     if (!body.includes('#EXT-X-PLAYLIST-TYPE:EVENT')) body = body.replace('#EXTM3U', '#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT');
     return {epoch, duration, body};
   }
-  function resumeUrl(href, position) {
+  function resumeUrl(href, position, sourceHref) {
     const url = new URL(href);
+    // Wink can remove the programme query with replaceState before recovery.
+    // Restore it only for the same channel and never replace a new selection.
+    try {
+      const source = new URL(sourceHref);
+      const keys = ['program', 'start_time'];
+      if (source.origin === url.origin && source.pathname === url.pathname &&
+          keys.every(k => source.searchParams.has(k) && (!url.searchParams.has(k) || url.searchParams.get(k) === source.searchParams.get(k)))) {
+        for (const key of keys) url.searchParams.set(key, source.searchParams.get(key));
+      }
+    } catch {}
     if (Number.isFinite(position) && position > 1000000000) {
       const hash = new URLSearchParams(url.hash.slice(1));
       hash.set('wink_resume', String(Math.floor(position)));

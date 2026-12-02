@@ -27,6 +27,15 @@ const url = new URL(m.resumeUrl('https://wink.ru/tv/test/player?program=123&star
 assert.equal(url.searchParams.get('start_time'), '1700000000');
 assert.equal(url.searchParams.get('program'), '123');
 assert.equal(new URLSearchParams(url.hash.slice(1)).get('wink_resume'), '1700000754');
+const stripped = 'https://wink.ru/tv/test/player#wink_resume=1700000754';
+const repaired = new URL(m.resumeUrl(stripped, 1700000754, url.href));
+assert.equal(repaired.searchParams.get('program'), '123', 'recover after Wink removes programme query with replaceState');
+assert.equal(repaired.searchParams.get('start_time'), '1700000000');
+const otherChannel = new URL(m.resumeUrl('https://wink.ru/tv/other/player', 1700000754, url.href));
+assert.equal(otherChannel.searchParams.has('program'), false, 'never reuse another channel programme');
+const newSelection = new URL(m.resumeUrl('https://wink.ru/tv/test/player?program=456&start_time=1700010000', 1700010754, url.href));
+assert.equal(newSelection.searchParams.get('program'), '456', 'never overwrite a newly selected programme');
+assert.equal(newSelection.searchParams.get('start_time'), '1700010000');
 assert.equal(m.duration({duration: Infinity}, {duration: 900}), 900);
 const clock = {epoch: 1700000000, nativeOrigin: 1700001000};
 for (const currentTime of [0, 1000, 2500]) {

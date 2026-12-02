@@ -5,7 +5,17 @@
   const abort = new AbortController();
   const identity = location.pathname + '|' + new URLSearchParams(location.search).get('program') + '|' + new URLSearchParams(location.search).get('start_time');
   const storageKey = 'wink-tv-position:' + identity;
-  let savedPosition = Number(sessionStorage.getItem(storageKey)) || null;
+  const initialUrl = new URL(location.href), contextKey = 'wink-tv-archive:' + initialUrl.pathname;
+  const hasProgramme = initialUrl.searchParams.has('program') && initialUrl.searchParams.has('start_time');
+  const requestedPosition = Number(new URLSearchParams(initialUrl.hash.slice(1)).get('wink_resume')) || null;
+  const restoreArchive = hasProgramme || requestedPosition > 1000000000;
+  let context;
+  try { context = JSON.parse(sessionStorage.getItem(contextKey)); } catch {}
+  let savedPosition = requestedPosition || Number(sessionStorage.getItem(storageKey)) || (restoreArchive ? context?.position : null) || null;
+  if (hasProgramme) {
+    context = {url: initialUrl.href, position: savedPosition};
+    sessionStorage.setItem(contextKey, JSON.stringify(context));
+  }
   let media, lastTime, lastProgress = performance.now(), lastReport = 0, lastState = '', lastEvent = 0, emptySince = performance.now();
   const layer = document.createElement('div'); layer.id = 'wink-playback-recovery';
   layer.style.cssText = 'display:none;position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:2147483200;background:#1b2436;color:white;padding:18px 24px;border:1px solid #65718c;border-radius:12px;font:16px Arial,sans-serif;max-width:700px';
@@ -46,7 +56,7 @@
   function recover() {
     if (!location.pathname.includes('/player')) return;
     const value = position();
-    const url = window.__winkArchiveModel?.resumeUrl(location.href, value) || location.href;
+    const url = window.__winkArchiveModel?.resumeUrl(location.href, value, restoreArchive ? context?.url : null) || location.href;
     // Keep the programme's original start_time. Changing only a fragment does not reload a page.
     history.replaceState(history.state, '', url); location.reload();
   }
@@ -67,7 +77,10 @@
     const state = s.error ? 'error' : empty ? 'loading' : hungSeek ? 'seek-stalled' : stalled ? 'stalled' : s.seeking ? 'seeking' : s.paused ? 'paused' : 'playing';
     if (state !== lastState || now - lastReport > 15000) { report(state, {...s, stalledFor: Math.round((now - lastProgress) / 1000)}); lastState = state; lastReport = now; }
     const a = window.__winkArchiveTimeline?.();
-    if (a && s.ready >= 2 && !s.seeking && Number.isFinite(a.now)) { savedPosition = a.now; sessionStorage.setItem(storageKey, String(savedPosition)); }
+    if (a && s.ready >= 2 && !s.seeking && Number.isFinite(a.now)) {
+      savedPosition = a.now; sessionStorage.setItem(storageKey, String(savedPosition));
+      if (context?.url) { context.position = savedPosition; sessionStorage.setItem(contextKey, JSON.stringify(context)); }
+    }
     layer.style.display = s.error || hungSeek || empty || (stalled && now - lastProgress > 15000) ? 'block' : 'none';
     message.textContent = s.error ? 'Плеер сообщил об ошибке.' : empty ? 'Видео ещё не загружено. Проверьте соединение или восстановите просмотр.' : 'Видео не продвигается. Буфер вперёд: ' + Math.round(s.ahead) + ' с.';
     const hud = document.querySelector('#wink-tv-timeline')?.shadowRoot;
