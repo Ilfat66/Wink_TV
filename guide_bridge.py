@@ -1,5 +1,5 @@
 """Guide commands use the official rendered Wink UI, not private APIs."""
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, parse_qs
 
 class GuideBridge:
     def __init__(self, browser, context):
@@ -7,6 +7,12 @@ class GuideBridge:
         self.page = None
         self.channel = None
         self.entries = {}
+        # A detached controller may have left its minimized guide window open.
+        for page in context.pages:
+            url = urlparse(page.url)
+            if url.hostname == 'wink.ru' and parse_qs(url.query).get('wink_tv_guide') == ['1']:
+                self.page, self.channel = page, url.path
+                break
 
     async def command(self, source, payload):
         if urlparse(source['page'].url).hostname != 'wink.ru':
@@ -58,6 +64,8 @@ class GuideBridge:
                     return await self.snapshot()
             raise ValueError('Day is not available in Wink')
         if action == 'watch':
+            if not self.entries:
+                await self.snapshot()
             entry = self.entries.get(str(payload.get('key')))
             if not entry or entry['disabled']: raise ValueError('Programme is unavailable')
             await self.page.locator('[data-test="telecast-list"]').evaluate('''(e,y)=>{

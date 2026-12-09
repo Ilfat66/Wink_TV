@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    python -m unittest test_connection.py
+    if ($LASTEXITCODE -ne 0) { throw 'Controller reconnect checks failed' }
     $winkNode = python -c "from playwright._impl._driver import compute_driver_executable; print(compute_driver_executable()[0])"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the bundled Node runtime' }
     & $winkNode 'archive-core.test.cjs'
