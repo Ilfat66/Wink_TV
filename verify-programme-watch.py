@@ -12,7 +12,13 @@ HTML = '''<!doctype html><body>
 document.querySelector('[data-test="telecast-epg-tooltip"]')?.remove();
 const tip=document.createElement('div');tip.dataset.test='telecast-epg-tooltip';
 tip.innerHTML='Test programme <a style="position:absolute;top:1400px" href="/tv/test/player?program=123&start_time=1700000000">Watch</a>';
-document.body.append(tip)};</script>'''
+document.body.append(tip)};
+// Match Wink's real outside-mouseup dismissal. Removing the detached action
+// before click used to prevent navigation despite the button being visible.
+document.addEventListener('mouseup',e=>{
+ const tip=document.querySelector('[data-test="telecast-epg-tooltip"]');
+ if(tip&&!tip.contains(e.target))tip.remove();
+},true);</script>'''
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='chrome', headless=True)

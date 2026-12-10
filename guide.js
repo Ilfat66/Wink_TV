@@ -3,10 +3,19 @@
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initGuide,{once:true});return}
   window.__winkGuideDispose?.();
   const abort=new AbortController();
-  let nativeButton=null,pendingRow=null,pendingTimer;
+  let nativeButton=null,pendingRow=null;
   const resume=href=>window.__winkProgrammeHistory?.resumeUrl(localStorage,href,sessionStorage)||href;
   const saved=href=>window.__winkProgrammeHistory?.position(localStorage,href,sessionStorage);
-  const clearNative=()=>{nativeButton?.remove();nativeButton=null;pendingRow=null;clearTimeout(pendingTimer)};
+  const clearNative=()=>{nativeButton?.remove();nativeButton=null;pendingRow=null};
+  // Wink dismisses its tooltip on an outside mouseup, before click is emitted.
+  // Our detached action belongs to that tooltip: keep its pointer sequence local.
+  for(const type of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','click']){
+    window.addEventListener(type,e=>{
+      if(!nativeButton||!e.composedPath().includes(nativeButton))return;
+      e.stopImmediatePropagation();
+      if(type==='click'){e.preventDefault();location.assign(resume(nativeButton.dataset.href))}
+    },{capture:true,signal:abort.signal,passive:false});
+  }
   const observer=new MutationObserver(()=>{
     if(nativeButton&&!document.querySelector('[data-test="telecast-epg-tooltip"]')){clearNative();return}
     if(!pendingRow||nativeButton)return;
@@ -17,10 +26,10 @@
     const href=link.href;if(!window.__winkProgrammeHistory?.identity(href))return;
     const r=pendingRow.getBoundingClientRect();
     nativeButton=document.createElement('button');nativeButton.id='wink-programme-watch';
+    nativeButton.dataset.href=href;
     nativeButton.textContent=saved(href)?'▶ Продолжить':'▶ Смотреть';
     nativeButton.style.cssText='position:fixed;z-index:2147483300;right:24px;max-width:calc(100vw - 48px);padding:14px 24px;border:2px solid #ffab75;border-radius:10px;background:#c5521e;color:white;font:18px Arial;cursor:pointer;box-shadow:0 6px 24px #000b';
     nativeButton.style.top=Math.max(16,Math.min(innerHeight-80,r.bottom-4))+'px';
-    nativeButton.onclick=e=>{e.stopPropagation();location.assign(resume(href))};
     document.documentElement.append(nativeButton);
   });
   observer.observe(document.documentElement,{childList:true,subtree:true});
@@ -28,7 +37,7 @@
     if(e.composedPath().includes(nativeButton))return;
     const row=e.target.closest?.('[data-test="telecast-epg"]');
     clearNative();
-    if(row&&!row.disabled){pendingRow=row;pendingTimer=setTimeout(clearNative,60000)}
+    if(row&&!row.disabled)pendingRow=row;
   },{capture:true,signal:abort.signal});
   document.addEventListener('scroll',clearNative,{capture:true,signal:abort.signal});
   window.addEventListener('resize',clearNative,{signal:abort.signal});
