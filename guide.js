@@ -1,8 +1,39 @@
 (function initGuide(){
   if(window.top!==window||new URLSearchParams(location.search).has('wink_tv_guide'))return;
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initGuide,{once:true});return}
-  if(window.__winkOpenGuide)return;
+  window.__winkGuideDispose?.();
+  const abort=new AbortController();
+  let nativeButton=null,pendingRow=null,pendingTimer;
+  const resume=href=>window.__winkProgrammeHistory?.resumeUrl(localStorage,href,sessionStorage)||href;
+  const saved=href=>window.__winkProgrammeHistory?.position(localStorage,href,sessionStorage);
+  const clearNative=()=>{nativeButton?.remove();nativeButton=null;pendingRow=null;clearTimeout(pendingTimer)};
+  const observer=new MutationObserver(()=>{
+    if(nativeButton&&!document.querySelector('[data-test="telecast-epg-tooltip"]')){clearNative();return}
+    if(!pendingRow||nativeButton)return;
+    const tooltip=document.querySelector('[data-test="telecast-epg-tooltip"]');
+    const link=tooltip?.querySelector('a[href*="/player"]');
+    const name=pendingRow.querySelector('img')?.alt;
+    if(!link||name&&!tooltip.innerText.includes(name))return;
+    const href=link.href;if(!window.__winkProgrammeHistory?.identity(href))return;
+    const r=pendingRow.getBoundingClientRect();
+    nativeButton=document.createElement('button');nativeButton.id='wink-programme-watch';
+    nativeButton.textContent=saved(href)?'▶ Продолжить':'▶ Смотреть';
+    nativeButton.style.cssText='position:fixed;z-index:2147483300;right:24px;max-width:calc(100vw - 48px);padding:14px 24px;border:2px solid #ffab75;border-radius:10px;background:#c5521e;color:white;font:18px Arial;cursor:pointer;box-shadow:0 6px 24px #000b';
+    nativeButton.style.top=Math.max(16,Math.min(innerHeight-80,r.bottom-4))+'px';
+    nativeButton.onclick=e=>{e.stopPropagation();location.assign(resume(href))};
+    document.documentElement.append(nativeButton);
+  });
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+  document.addEventListener('click',e=>{
+    if(e.composedPath().includes(nativeButton))return;
+    const row=e.target.closest?.('[data-test="telecast-epg"]');
+    clearNative();
+    if(row&&!row.disabled){pendingRow=row;pendingTimer=setTimeout(clearNative,60000)}
+  },{capture:true,signal:abort.signal});
+  document.addEventListener('scroll',clearNative,{capture:true,signal:abort.signal});
+  window.addEventListener('resize',clearNative,{signal:abort.signal});
   let overlay=null;
+  window.__winkGuideDispose=()=>{abort.abort();observer.disconnect();clearNative();overlay?.remove();delete window.__winkOpenGuide};
   window.__winkOpenGuide=async()=>{
     if(overlay){overlay.shadowRoot.querySelector('button')?.click();return}
     const path=location.pathname.replace(/\/player\/?$/,'');
@@ -37,8 +68,9 @@
         for(const programme of data.programmes){
           const b=document.createElement('button');b.className='item';b.disabled=programme.disabled;
           const time=document.createElement('span');time.className='time';time.textContent=programme.time;
-          const name=document.createElement('span');name.className='name';name.textContent=programme.name;b.append(time,name);
-          b.onclick=async()=>{status.textContent='Открываем передачу…';b.disabled=true;try{const result=await command({action:'watch',key:programme.key});location.assign(result.url)}catch(e){status.textContent=e.message;b.disabled=false}};
+          const name=document.createElement('span');name.className='name';name.textContent=programme.name;name.style.flex='1';
+          const action=document.createElement('span');action.textContent='▶ Смотреть';action.style.cssText='white-space:nowrap;font-size:15px;background:#c5521e;padding:10px;border-radius:8px';b.append(time,name,action);
+          b.onclick=async()=>{status.textContent='Открываем передачу…';b.disabled=true;try{const result=await command({action:'watch',key:programme.key});location.assign(resume(result.url))}catch(e){status.textContent=e.message;b.disabled=false}};
           list.append(b);
         }
         status.textContent=data.programmes.length?'Выберите передачу — архив откроется сразу. Серые передачи недоступны для запуска.':'На выбранный день Wink не предоставил программу.';

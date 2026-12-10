@@ -145,7 +145,7 @@
     const a = window.__winkArchiveTimeline?.();
     if (a && s.ready >= 2 && !s.seeking && Number.isFinite(a.now)) {
       savedPosition = a.now; sessionStorage.setItem(storageKey, String(savedPosition));
-      if (context?.url) { context.position = savedPosition; saveContext(); }
+      if (context?.url) { context.position = savedPosition; saveContext(); window.__winkProgrammeHistory?.save(localStorage, context.url, savedPosition); }
     }
     layer.style.display = s.error || hungSeek || empty || (stalled && now - lastProgress > 15000) ? 'block' : 'none';
     message.textContent = s.error ? 'Плеер сообщил об ошибке.' : empty ? 'Видео ещё не загружено. Проверьте соединение или восстановите просмотр.' : 'Видео не продвигается. Буфер вперёд: ' + Math.round(s.ahead) + ' с.';
