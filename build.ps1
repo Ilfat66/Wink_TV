@@ -7,6 +7,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the bundled Node runtime' }
     & $winkNode 'archive-core.test.cjs'
     if ($LASTEXITCODE -ne 0) { throw 'Archive model checks failed' }
+    & $winkNode 'playback-recovery.test.cjs'
+    if ($LASTEXITCODE -ne 0) { throw 'Playback recovery checks failed' }
     & $winkNode 'archive-buffer.test.cjs'
     if ($LASTEXITCODE -ne 0) { throw 'Archive lifecycle checks failed' }
     python -m PyInstaller --noconfirm 'Wink TV.spec'

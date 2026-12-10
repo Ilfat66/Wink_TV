@@ -33,7 +33,7 @@ def self_test():
     import guide_bridge
     from connection import maintain_connection
     node, driver = compute_driver_executable()
-    resources = {name: (ROOT/name).is_file() for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js']}
+    resources = {name: (ROOT/name).is_file() for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-recovery.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js']}
     node_version = subprocess.check_output([str(node), '--version'], creationflags=subprocess.CREATE_NO_WINDOW, text=True).strip()
     result = {'frozen': bool(getattr(sys, 'frozen', False)), 'resources': resources,
               'node': node_version, 'driver': Path(driver).is_file(), 'chrome': str(find_chrome()),
@@ -73,7 +73,7 @@ async def start_chrome():
         await asyncio.sleep(.5)
     else:
         raise RuntimeError('Chrome did not start its local connection')
-    source = '\n'.join((ROOT / name).read_text(encoding='utf-8') for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js'])
+    source = '\n'.join((ROOT / name).read_text(encoding='utf-8') for name in ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-recovery.js', 'playback-health.js', 'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js'])
     return source
 
 

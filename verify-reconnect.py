@@ -11,7 +11,7 @@ from playwright.async_api import async_playwright
 import app
 from connection import maintain_connection
 
-SCRIPTS = ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-health.js',
+SCRIPTS = ['tv.js', 'guide.js', 'player-hud.js', 'viewing.js', 'playback-recovery.js', 'playback-health.js',
            'archive-core.js', 'stream-control.js', 'archive-buffer.js', 'player-audio.js']
 
 

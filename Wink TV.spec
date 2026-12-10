@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('tv.js', '.'), ('guide.js', '.'), ('player-hud.js', '.'), ('viewing.js', '.'), ('playback-health.js', '.'), ('stream-control.js', '.'), ('archive-buffer.js', '.'), ('archive-core.js', '.'), ('player-audio.js', '.')]
+datas = [('tv.js', '.'), ('guide.js', '.'), ('player-hud.js', '.'), ('viewing.js', '.'), ('playback-recovery.js', '.'), ('playback-health.js', '.'), ('stream-control.js', '.'), ('archive-buffer.js', '.'), ('archive-core.js', '.'), ('player-audio.js', '.')]
 binaries = []
 hiddenimports = []
 tmp_ret = collect_all('playwright')
